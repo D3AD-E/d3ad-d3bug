@@ -1,36 +1,26 @@
 package com.example.uiutils;
 
-import com.example.uiutils.common.ClientPacketInterceptor;
-import com.example.uiutils.common.GUIScreen;
-import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
+import java.util.List;
 
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+
+import com.example.uiutils.common.ClientPacketInterceptor;
+import com.example.uiutils.gui.ButtonElement;
+import com.mojang.logging.LogUtils;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderTooltipEvent.Color;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.event.TickEvent.ClientTickEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -40,12 +30,6 @@ import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
-
-import org.lwjgl.glfw.GLFW;
-import org.slf4j.Logger;
 
 // The value here should match an entry in the META-INF/mods.toml file
 @Mod(UIUtils.MODID)
@@ -57,9 +41,12 @@ public class UIUtils
     private static final Logger LOGGER = LogUtils.getLogger();
     public static Font monospace;
     public static Color darkWhite;
-
+    private static boolean areButtonsVisible = false;
     public static KeyMapping restoreScreenKey;
     public static Minecraft mc = Minecraft.getInstance();
+    private static boolean isClickProcessed = false;
+    private final List<ButtonElement> buttons = new ArrayList<>();
+
     // Create a Deferred Register to hold Blocks which will all be registered under the "examplemod" namespace
 
     public UIUtils()
@@ -72,9 +59,6 @@ public class UIUtils
         // Register ourselves for server and other game events we are interested in
         MinecraftForge.EVENT_BUS.register(this);
 
-        // Register the item to a creative tab
-        modEventBus.addListener(this::addCreative);
-
         // Register our mod's ForgeConfigSpec so that Forge can create and load the config file for us
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
@@ -84,7 +68,7 @@ public class UIUtils
         restoreScreenKey = new KeyMapping("Restore Screen", GLFW.GLFW_KEY_V, "UI Utils");
         event.register(restoreScreenKey);
     }
-    
+
     private void commonSetup(final FMLCommonSetupEvent event)
     {
         // Some common setup code
@@ -92,11 +76,6 @@ public class UIUtils
 
     }
 
-    // Add the example block item to the building blocks tab
-    private void addCreative(BuildCreativeModeTabContentsEvent event)
-    {
-
-    }
 
     @SubscribeEvent
     @OnlyIn(Dist.CLIENT)
@@ -108,31 +87,57 @@ public class UIUtils
             LOGGER.info("Client packet interceptor added to the pipeline");
         }
     }
-    
 
     @SubscribeEvent
     @OnlyIn(Dist.CLIENT)
-    public void onClientTick(ClientTickEvent event) {
-//        if (restoreScreenKey.consumeClick() && SharedVariables.storedScreen != null && SharedVariables.storedScreenHandler != null && mc.player != null) {
-//            mc.setScreen(SharedVariables.storedScreen);
-//            mc.player.containerMenu = SharedVariables.storedScreenHandler;
-//        }
+    public void onKeyPress(InputEvent.Key event) {
+    	 if (event.getAction() == GLFW.GLFW_PRESS) {
+             if (restoreScreenKey.matches(event.getKey(), event.getScanCode())) {
+                 areButtonsVisible = !areButtonsVisible;
+                     if (areButtonsVisible) {
+                         createButtons();
+                     } else {
+                         buttons.clear();
+                     }
+
+             }
+         }
     }
-    
+
+
+
     @SubscribeEvent
     @OnlyIn(Dist.CLIENT)
-    public void onScreenInit(ScreenEvent.Init event) {
-        Screen screen = event.getScreen();
-        if (screen instanceof GUIScreen) {
-            // If the screen is already a CustomScreen, do nothing
-            return;
+    public void onGuiRender(ScreenEvent.Render.Post event) {
+        if (areButtonsVisible) {
+            for (ButtonElement button : buttons) {
+                button.draw(event.getGuiGraphics());
+            }
         }
-
-        // Open the custom screen when a specific condition is met
-        Minecraft.getInstance().setScreen(new GUIScreen(Component.literal("Custom UI")));
     }
-        
-    
+
+    @SubscribeEvent
+    @OnlyIn(Dist.CLIENT)
+    public void onMouseClick(InputEvent.MouseButton event) {
+		if(event.getAction() == GLFW.GLFW_PRESS && !isClickProcessed)
+		{
+			isClickProcessed = true;
+	    	for (ButtonElement button : buttons) {
+	          button.click(event.getButton());
+	        }
+		}
+		else if (event.getAction() == GLFW.GLFW_RELEASE) {
+			isClickProcessed = false;
+		}
+    }
+
+
+    private void createButtons() {
+        buttons.clear();
+        buttons.add(new ButtonElement("Test"));
+    }
+
+
     // You can use SubscribeEvent and let the Event Bus discover methods to call
     @SubscribeEvent
     public void onServerStarting(ServerStartingEvent event)
