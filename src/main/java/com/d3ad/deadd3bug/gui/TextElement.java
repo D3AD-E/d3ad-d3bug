@@ -1,4 +1,4 @@
-package com.example.uiutils.gui;
+package com.d3ad.deadd3bug.gui;
 
 import net.minecraft.client.Minecraft;
 
@@ -11,7 +11,7 @@ public abstract class TextElement extends GuiElement {
         this(text, 0, 0);
     }
     
-    public TextElement(String text,  int indentX, int indentY) {
+    public TextElement(String text, int indentX, int indentY) {
         this.indentX = indentX;
         this.indentY = indentY;
         setText(text);

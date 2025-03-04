@@ -1,4 +1,4 @@
-package com.example.uiutils.gui;
+package com.d3ad.deadd3bug.gui;
 
 import net.minecraft.client.gui.GuiGraphics;
 
@@ -55,20 +55,5 @@ public abstract class InteractableElement  {
      * @param key int code
      */
     public void onKeyTyped(char symb, int key) {}
-    
-    /**
-     * Called when scrolling on the element with focus
-     * @param dir int direction: 1 mw down, -1 mw up
-     * @param withShift
-     */
-    public void onScroll(int dir, boolean withShift) {}
-    
-    /**
-     * Description of the element for the tooltip
-     * @return String
-     */
-    public String elementDesc() {
-        return null;
-    }
 
 }

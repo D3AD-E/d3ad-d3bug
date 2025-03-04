@@ -1,4 +1,4 @@
-package com.example.uiutils.gui;
+package com.d3ad.deadd3bug.gui;
 
 import net.minecraft.client.gui.GuiGraphics;
 

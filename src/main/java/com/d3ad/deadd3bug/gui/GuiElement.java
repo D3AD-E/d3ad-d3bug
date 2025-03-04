@@ -1,4 +1,4 @@
-package com.example.uiutils.gui;
+package com.d3ad.deadd3bug.gui;
 
 
 import org.apache.logging.log4j.LogManager;
@@ -71,12 +71,6 @@ public abstract class GuiElement extends InteractableElement implements IDrawabl
 
     public boolean isHovered() {
         return hovered;
-    }
-
-    public void scroll(int dir, boolean withShift) {
-        if (isHovered()) {
-            onScroll(dir, withShift);
-        }
     }
 
     public void keyTyped(char symb, int key) {
