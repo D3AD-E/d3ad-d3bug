@@ -10,6 +10,7 @@ import com.d3ad.deadd3bug.common.ClientPacketInterceptor;
 import com.d3ad.deadd3bug.common.SharedVariables;
 import com.d3ad.deadd3bug.gui.ButtonElement;
 import com.d3ad.deadd3bug.gui.Colors;
+import com.d3ad.deadd3bug.gui.EmptyScreen;
 import com.d3ad.deadd3bug.utils.RandUtil;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.KeyMapping;
@@ -60,7 +61,6 @@ public class DeadDebugMain
        
     }
 
-
     private void onRegisterKeyBindings(RegisterKeyMappingsEvent event) {
     	openUiScreenKey = new KeyMapping("Open UI", GLFW.GLFW_KEY_V, "UI Utils");
         event.register(openUiScreenKey);
@@ -86,10 +86,14 @@ public class DeadDebugMain
              if (openUiScreenKey.matches(event.getKey(), event.getScanCode())) {
                  areButtonsVisible = !areButtonsVisible;
                  if (areButtonsVisible) {
+                	 if(mc.screen == null)
+                		 mc.setScreen(new EmptyScreen());
                 	 createButtons();
                  } else {
                 	 titleButton = null;
                 	 buttons.clear();
+                	 if(mc.screen instanceof EmptyScreen)
+                		 mc.setScreen(null);
                  }
              }
              else if (restoreScreenKey.matches(event.getKey(), event.getScanCode())) {
