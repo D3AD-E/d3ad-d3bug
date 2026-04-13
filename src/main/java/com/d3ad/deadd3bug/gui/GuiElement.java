@@ -5,7 +5,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 
 public abstract class GuiElement extends InteractableElement implements IDrawable {
     private static final Logger LOGGER = LogManager.getLogger("Button");
@@ -99,12 +98,7 @@ public abstract class GuiElement extends InteractableElement implements IDrawabl
         }
         return false;
     }
-
-
-    @Override public void draw(GuiGraphics graphics) {
-        Minecraft mc = Minecraft.getInstance();
-    	   int mouseX = (int) (mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth());
-           int mouseY = (int) (mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight());
+    @Override public void draw(Minecraft mc, int mouseX, int mouseY) {
         if (hovered = (mouseX >= getX() && mouseX < getMaxX()) && (mouseY >= getY() && mouseY < getMaxY())) {
             if (!hoverCheck) {
                 hoverCheck = true;
@@ -116,7 +110,7 @@ public abstract class GuiElement extends InteractableElement implements IDrawabl
                 onDishovered();
             }
         }
-        onDraw(graphics);
+        onDraw();
     }
 
 }

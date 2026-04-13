@@ -2,11 +2,9 @@ package com.d3ad.deadd3bug.utils;
 
 import java.util.UUID;
 
-import org.apache.commons.codec.digest.DigestUtils;
-
 public class RandUtil {
 	public static String str(String in) {
-		return DigestUtils.md5Hex(in);
+		return in.replace("-", "");
 	}
 	
 	public static String str() {

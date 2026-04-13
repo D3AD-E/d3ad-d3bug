@@ -2,10 +2,8 @@ package com.d3ad.deadd3bug.gui;
 
 import java.util.function.Consumer;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.Gui;
 
 public class ButtonElement extends TextElement {
     
@@ -34,13 +32,11 @@ public class ButtonElement extends TextElement {
         return super.click(key);
     }
     
-    @Override public void onDraw(GuiGraphics graphics) {
-    	 Minecraft mc = Minecraft.getInstance();
-    	 RenderSystem.enableBlend();
-         graphics.fill(getX(), getY(), getMaxX(), getMaxY(), isSelected() ? selectColor : isHovered() ? hoverColor : bgColor); // Semi-transparent black
-         String out = getText();
-         graphics.drawString(mc.font, out, getTextX(out), getTextY(), isSelected() ? selectTextColor : isHovered() ? hoverTextColor : textColor);
-         RenderSystem.disableBlend();
+    @Override public void onDraw() {
+        Minecraft mc = Minecraft.getMinecraft();
+        Gui.drawRect(getX(), getY(), getMaxX(), getMaxY(), isSelected() ? selectColor : isHovered() ? hoverColor : bgColor);
+        String out = getText();
+        mc.fontRendererObj.drawString(out, getTextX(out), getTextY(), isSelected() ? selectTextColor : isHovered() ? hoverTextColor : textColor);
     }
     
     @Override public String toString() {

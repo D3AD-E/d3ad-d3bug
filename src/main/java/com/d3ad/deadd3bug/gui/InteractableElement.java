@@ -1,7 +1,5 @@
 package com.d3ad.deadd3bug.gui;
 
-import net.minecraft.client.gui.GuiGraphics;
-
 public abstract class InteractableElement  {
     
     /**
@@ -12,7 +10,7 @@ public abstract class InteractableElement  {
     /**
      * Rendering an element
      */
-    public void onDraw(GuiGraphics graphics) {}
+    public void onDraw() {}
     
     /**
      * Called when an item is added to the render list

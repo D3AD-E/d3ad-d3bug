@@ -18,9 +18,9 @@ public abstract class TextElement extends GuiElement {
     }
     
     public void setText(String text) {
-    	Minecraft mc = Minecraft.getInstance();
-        setWidth(mc.font.width(text) + indentX);
-        setHeight(mc.font.lineHeight + indentY);
+        Minecraft mc = Minecraft.getMinecraft();
+        setWidth(mc.fontRendererObj.getStringWidth(text) + indentX);
+        setHeight(mc.fontRendererObj.FONT_HEIGHT + indentY);
         this.text = text;
     }
     
@@ -37,7 +37,7 @@ public abstract class TextElement extends GuiElement {
     }
     
     protected int getTextX(String in) {
-    	Minecraft mc = Minecraft.getInstance();
-    	return getX() + (getWidth() - mc.font.width(text)) / 2;
+        Minecraft mc = Minecraft.getMinecraft();
+        return getX() + (getWidth() - mc.fontRendererObj.getStringWidth(in)) / 2;
     }
 }
