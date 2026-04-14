@@ -28,26 +28,74 @@ minecraft {
     mappings = mapping_version
 }
 
+def toolsJar = {
+    def javaHome = new File(System.getProperty("java.home"))
+    def candidates = [
+        new File(javaHome, "../lib/tools.jar"),
+        new File(javaHome, "lib/tools.jar"),
+        new File(new File(project.findProperty("org.gradle.java.home") ?: ""), "lib/tools.jar")
+    ]
+    return candidates.find { it != null && it.exists() }
+}()
+
+sourceSets {
+    agent {
+        java.srcDir "src/agent/java"
+        resources.srcDir "src/agent/resources"
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+    injector {
+        java.srcDir "src/injector/java"
+        resources.srcDir "src/injector/resources"
+    }
+}
+
+configurations {
+    agentCompile.extendsFrom compile
+    injectorCompile.extendsFrom compile
+}
+
+dependencies {
+    if (toolsJar != null) {
+        injectorCompile files(toolsJar)
+    }
+}
+
 processResources {
     inputs.property "version", project.version
     inputs.property "mcversion", project.minecraft.version
-    inputs.property "modid", mod_id
-    inputs.property "modname", mod_name
-    inputs.property "modauthors", mod_authors
-    inputs.property "moddescription", mod_description
+    from(sourceSets.main.resources.srcDirs)
+}
 
-    from(sourceSets.main.resources.srcDirs) {
-        include "mcmod.info"
-        expand "version": project.version,
-               "mcversion": project.minecraft.version,
-               "modid": mod_id,
-               "modname": mod_name,
-               "modauthors": mod_authors,
-               "moddescription": mod_description
+jar {
+    exclude "mcmod.info"
+}
+
+task agentJar(type: Jar, dependsOn: [classes, agentClasses]) {
+    classifier = "agent"
+    from sourceSets.main.output
+    from sourceSets.agent.output
+    exclude "mcmod.info"
+    manifest {
+        attributes(
+            "Agent-Class": "com.d3ad.deadd3bug.agent.AgentBootstrap",
+            "Can-Redefine-Classes": "true",
+            "Can-Retransform-Classes": "true"
+        )
     }
+}
 
-    from(sourceSets.main.resources.srcDirs) {
-        exclude "mcmod.info"
+task injectorJar(type: Jar, dependsOn: injectorClasses) {
+    classifier = "injector"
+    from sourceSets.injector.output
+    if (toolsJar != null) {
+        from {
+            zipTree(toolsJar)
+        }
+    }
+    manifest {
+        attributes "Main-Class": "com.d3ad.deadd3bug.injector.InjectorMain"
     }
 }
 

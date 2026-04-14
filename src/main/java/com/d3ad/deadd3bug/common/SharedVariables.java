@@ -1,16 +1,18 @@
 package com.d3ad.deadd3bug.common;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.network.Packet;
 
 public class SharedVariables {
-    public static final ArrayList<Packet> delayedUIPackets = new ArrayList<Packet>();
+    public static final List<Packet> delayedUIPackets = Collections.synchronizedList(new ArrayList<Packet>());
     private static final int MAX_CAPTURED_PACKETS = 256;
     private static final ArrayList<PacketCapture> capturedOutgoingPackets = new ArrayList<PacketCapture>();
     private static boolean suppressNextWindowClickPacket = false;
+    private static int bypassInterceptorPackets = 0;
 
     public static GuiScreen storedScreen = null;
 
@@ -46,6 +48,18 @@ public class SharedVariables {
         return new ArrayList<PacketCapture>(capturedOutgoingPackets.subList(start, capturedOutgoingPackets.size()));
     }
 
+    public static void clearDelayedPackets() {
+        synchronized (delayedUIPackets) {
+            delayedUIPackets.clear();
+        }
+    }
+
+    public static List<Packet> snapshotDelayedPackets() {
+        synchronized (delayedUIPackets) {
+            return new ArrayList<Packet>(delayedUIPackets);
+        }
+    }
+
     public static synchronized void requestSuppressNextWindowClickPacket() {
         suppressNextWindowClickPacket = true;
     }
@@ -55,6 +69,20 @@ public class SharedVariables {
             return false;
         }
         suppressNextWindowClickPacket = false;
+        return true;
+    }
+
+    public static synchronized void requestBypassInterceptorPackets(int count) {
+        if (count > 0) {
+            bypassInterceptorPackets += count;
+        }
+    }
+
+    public static synchronized boolean consumeBypassInterceptorPacket() {
+        if (bypassInterceptorPackets <= 0) {
+            return false;
+        }
+        bypassInterceptorPackets--;
         return true;
     }
 }

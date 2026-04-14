@@ -1,14 +1,17 @@
 package com.d3ad.deadd3bug.common;
 
+import cpw.mods.fml.common.network.internal.FMLProxyPacket;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import net.minecraft.network.Packet;
+import net.minecraft.network.play.client.C01PacketChatMessage;
 import net.minecraft.network.play.client.C0DPacketCloseWindow;
 import net.minecraft.network.play.client.C0EPacketClickWindow;
 import net.minecraft.network.play.client.C0FPacketConfirmTransaction;
 import net.minecraft.network.play.client.C10PacketCreativeInventoryAction;
 import net.minecraft.network.play.client.C11PacketEnchantItem;
+import net.minecraft.network.play.client.C17PacketCustomPayload;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -25,6 +28,19 @@ public class ClientPacketInterceptor extends ChannelOutboundHandlerAdapter {
             || msg instanceof C10PacketCreativeInventoryAction;
     }
 
+    private boolean isForgePacket(Object msg) {
+        return msg instanceof C17PacketCustomPayload
+            || msg instanceof FMLProxyPacket;
+    }
+
+    private boolean isChatPacket(Object msg) {
+        return msg instanceof C01PacketChatMessage;
+    }
+
+    private boolean shouldManagePacket(Object msg) {
+        return isGuiPacket(msg) || isForgePacket(msg) || isChatPacket(msg);
+    }
+
     @Override
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         if (msg instanceof Packet) {
@@ -35,13 +51,18 @@ public class ClientPacketInterceptor extends ChannelOutboundHandlerAdapter {
 
             SharedVariables.captureOutgoingPacket((Packet) msg);
 
-            if (isGuiPacket(msg) && !Config.isSendUiPackets()) {
-                LOGGER.info("Blocked UI packet: {}", msg.getClass().getSimpleName());
+            if (SharedVariables.consumeBypassInterceptorPacket()) {
+                super.write(ctx, msg, promise);
                 return;
             }
 
-            if (isGuiPacket(msg) && Config.isDelayUiPackets()) {
-                LOGGER.info("Delayed UI packet: {}", msg.getClass().getSimpleName());
+            if (shouldManagePacket(msg) && !Config.isSendUiPackets()) {
+                LOGGER.info("Blocked managed packet: {}", msg.getClass().getSimpleName());
+                return;
+            }
+
+            if (shouldManagePacket(msg) && Config.isDelayUiPackets()) {
+                LOGGER.info("Delayed managed packet: {}", msg.getClass().getSimpleName());
                 SharedVariables.delayedUIPackets.add((Packet) msg);
                 return;
             }
