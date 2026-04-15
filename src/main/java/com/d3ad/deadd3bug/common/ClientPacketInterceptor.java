@@ -48,6 +48,10 @@ public class ClientPacketInterceptor extends ChannelOutboundHandlerAdapter {
                 LOGGER.debug("Suppressed synthetic click window packet triggered by overlay button.");
                 return;
             }
+            if (msg instanceof C0DPacketCloseWindow && SharedVariables.consumeSuppressNextCloseWindowPacket()) {
+                LOGGER.debug("Suppressed close window packet triggered by inline close action.");
+                return;
+            }
 
             SharedVariables.captureOutgoingPacket((Packet) msg);
 

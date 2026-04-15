@@ -1,6 +1,7 @@
 package com.d3ad.deadd3bug;
 
 import java.io.File;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -13,12 +14,14 @@ import com.d3ad.deadd3bug.common.ClientPacketInterceptor;
 import com.d3ad.deadd3bug.common.PacketInspector;
 import com.d3ad.deadd3bug.common.SharedVariables;
 import com.d3ad.deadd3bug.gui.InjectedControlScreen;
+import com.d3ad.deadd3bug.gui.InlineControlsOverlay;
 import com.d3ad.deadd3bug.utils.RandUtil;
 
 import io.netty.channel.ChannelPipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
@@ -39,6 +42,9 @@ public final class ClientRuntime implements Runnable {
     private volatile NetworkManager hookedConnection;
     private Thread runtimeThread;
     private int selectedPacketOffsetFromEnd;
+    private volatile GuiScreen transientPreviousScreen;
+    private volatile GuiScreen lastInlineOverlayScreen;
+    private final InlineControlsOverlay inlineControls = new InlineControlsOverlay();
 
     public void start() {
         if (!started.compareAndSet(false, true)) {
@@ -61,6 +67,7 @@ public final class ClientRuntime implements Runnable {
                     ensureConfig(minecraft);
                     ensurePipelineHook(minecraft);
                     handleHotkeys(minecraft);
+                    syncInlineOverlayIfNeeded(minecraft);
                     updateMovementPassthrough(minecraft);
                 }
             } catch (Throwable throwable) {
@@ -129,7 +136,12 @@ public final class ClientRuntime implements Runnable {
             runOnClientThread(minecraft, new Runnable() {
                 @Override
                 public void run() {
-                    toggleControlScreen(Minecraft.getMinecraft());
+                    Minecraft client = Minecraft.getMinecraft();
+                    if (client != null && client.currentScreen instanceof GuiContainer && !(client.currentScreen instanceof InjectedControlScreen)) {
+                        inlineControls.toggleForCurrentScreen(client, ClientRuntime.this);
+                    } else {
+                        toggleControlScreen(client);
+                    }
                 }
             });
         }
@@ -147,6 +159,29 @@ public final class ClientRuntime implements Runnable {
         restorePressedLastTick = restorePressed;
     }
 
+    private void syncInlineOverlayIfNeeded(final Minecraft minecraft) {
+        if (minecraft == null) {
+            return;
+        }
+
+        GuiScreen currentScreen = minecraft.currentScreen;
+        if (currentScreen == lastInlineOverlayScreen) {
+            return;
+        }
+        lastInlineOverlayScreen = currentScreen;
+
+        if (!(currentScreen instanceof GuiContainer) || currentScreen instanceof InjectedControlScreen) {
+            return;
+        }
+
+        runOnClientThread(minecraft, new Runnable() {
+            @Override
+            public void run() {
+                inlineControls.sync(minecraft, ClientRuntime.this);
+            }
+        });
+    }
+
     private void toggleControlScreen(Minecraft minecraft) {
         if (minecraft.currentScreen instanceof InjectedControlScreen) {
             closeControlScreen(minecraft);
@@ -154,19 +189,17 @@ public final class ClientRuntime implements Runnable {
         }
 
         GuiScreen previousScreen = minecraft.currentScreen;
-        if (!(previousScreen instanceof InjectedControlScreen)) {
-            SharedVariables.storedScreen = previousScreen;
-        }
-
+        transientPreviousScreen = previousScreen;
         minecraft.displayGuiScreen(new InjectedControlScreen(this, previousScreen));
     }
 
     public void closeControlScreen(Minecraft minecraft) {
-        minecraft.displayGuiScreen(SharedVariables.storedScreen);
+        minecraft.displayGuiScreen(transientPreviousScreen);
+        transientPreviousScreen = null;
     }
 
     private void restoreStoredScreen(Minecraft minecraft) {
-        minecraft.displayGuiScreen(SharedVariables.storedScreen);
+        restoreSavedGuiLikeUiUtils(minecraft);
     }
 
     private void updateMovementPassthrough(Minecraft minecraft) {
@@ -198,6 +231,7 @@ public final class ClientRuntime implements Runnable {
             @Override
             public void run() {
                 if (minecraft != null) {
+                    SharedVariables.requestSuppressNextCloseWindowPacket();
                     minecraft.displayGuiScreen(null);
                 }
             }
@@ -249,9 +283,11 @@ public final class ClientRuntime implements Runnable {
     }
 
     public void saveCurrentScreen(GuiScreen screen) {
-        if (!(screen instanceof InjectedControlScreen)) {
-            SharedVariables.storedScreen = screen;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (screen == null || screen instanceof InjectedControlScreen || minecraft == null || minecraft.thePlayer == null) {
+            return;
         }
+        storeScreenState(minecraft, screen);
     }
 
     public void restoreGui() {
@@ -259,9 +295,7 @@ public final class ClientRuntime implements Runnable {
         runOnClientThread(minecraft, new Runnable() {
             @Override
             public void run() {
-                if (minecraft != null && SharedVariables.storedScreen != null) {
-                    minecraft.displayGuiScreen(SharedVariables.storedScreen);
-                }
+                restoreSavedGuiLikeUiUtils(minecraft);
             }
         });
     }
@@ -272,6 +306,17 @@ public final class ClientRuntime implements Runnable {
             @Override
             public void run() {
                 toggleControlScreen(minecraft);
+            }
+        });
+    }
+
+    public void refreshInlineOverlay(final Minecraft minecraft) {
+        runOnClientThread(minecraft, new Runnable() {
+            @Override
+            public void run() {
+                if (minecraft != null) {
+                    inlineControls.sync(minecraft, ClientRuntime.this);
+                }
             }
         });
     }
@@ -443,6 +488,117 @@ public final class ClientRuntime implements Runnable {
             Thread.sleep(millis);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private void storeScreenState(Minecraft minecraft, GuiScreen screen) {
+        SharedVariables.storedScreen = screen;
+        if (minecraft != null && minecraft.thePlayer != null) {
+            SharedVariables.storedContainer = minecraft.thePlayer.openContainer;
+        } else {
+            SharedVariables.storedContainer = null;
+        }
+        SharedVariables.storedSpecialGuiId = resolveSpecialGuiId(screen);
+        SharedVariables.storedSpecialGuiSlot = resolveSpecialGuiSlot(screen);
+    }
+
+    private void restoreSavedGuiLikeUiUtils(Minecraft minecraft) {
+        if (minecraft == null || minecraft.thePlayer == null) {
+            return;
+        }
+        if (tryRestoreSpecialGui(minecraft)) {
+            return;
+        }
+        if (SharedVariables.storedScreen == null || SharedVariables.storedContainer == null) {
+            return;
+        }
+
+        minecraft.displayGuiScreen(SharedVariables.storedScreen);
+        minecraft.thePlayer.openContainer = SharedVariables.storedContainer;
+        lastInlineOverlayScreen = minecraft.currentScreen;
+        inlineControls.sync(minecraft, this);
+    }
+
+    private boolean tryRestoreSpecialGui(Minecraft minecraft) {
+        int guiId = SharedVariables.storedSpecialGuiId;
+        int slot = SharedVariables.storedSpecialGuiSlot;
+        if (guiId < 0 || slot < 0 || minecraft == null || minecraft.thePlayer == null || minecraft.theWorld == null) {
+            return false;
+        }
+
+        if (!isMetaBackpacksSlotStillValid(minecraft, guiId, slot)) {
+            return false;
+        }
+
+        try {
+            Class backbacksClass = Class.forName("com.dimach.backpacks.Backpacks");
+            Field instanceField = backbacksClass.getDeclaredField("instance");
+            instanceField.setAccessible(true);
+            Object instance = instanceField.get(null);
+            if (instance == null) {
+                return false;
+            }
+
+            minecraft.thePlayer.openGui(instance, guiId, minecraft.theWorld, slot, 0, 0);
+            return true;
+        } catch (Throwable throwable) {
+            LOGGER.warn("Failed to reopen special stored GUI.", throwable);
+            return false;
+        }
+    }
+
+    private boolean isMetaBackpacksSlotStillValid(Minecraft minecraft, int guiId, int slot) {
+        if (minecraft == null || minecraft.thePlayer == null || minecraft.thePlayer.inventory == null || minecraft.thePlayer.inventory.mainInventory == null) {
+            return false;
+        }
+        if (slot < 0 || slot >= minecraft.thePlayer.inventory.mainInventory.length) {
+            return false;
+        }
+
+        net.minecraft.item.ItemStack stack = minecraft.thePlayer.inventory.mainInventory[slot];
+        if (stack == null || stack.getItem() == null) {
+            return false;
+        }
+
+        String itemClassName = stack.getItem().getClass().getName();
+        if (guiId == 0) {
+            return "com.dimach.backpacks.ItemBackpack".equals(itemClassName);
+        }
+        if (guiId == 1 || guiId == 2) {
+            return "com.dimach.backpacks.ItemSpecialBackpack".equals(itemClassName);
+        }
+        return false;
+    }
+
+    private int resolveSpecialGuiId(GuiScreen screen) {
+        if (screen == null) {
+            return -1;
+        }
+
+        String className = screen.getClass().getName();
+        if ("com.dimach.backpacks.gui.GuiBackpack".equals(className)) {
+            return 0;
+        }
+        if ("com.dimach.backpacks.gui.GuiBackpackWorkbench".equals(className)) {
+            return 1;
+        }
+        if ("com.dimach.backpacks.gui.GuiBackpackEnder".equals(className)) {
+            return 2;
+        }
+        return -1;
+    }
+
+    private int resolveSpecialGuiSlot(GuiScreen screen) {
+        if (screen == null) {
+            return -1;
+        }
+
+        try {
+            Method method = screen.getClass().getMethod("getBackpackSlot");
+            Object result = method.invoke(screen);
+            return result instanceof Integer ? ((Integer) result).intValue() : -1;
+        } catch (Throwable ignored) {
+            return -1;
         }
     }
 

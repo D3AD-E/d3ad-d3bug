@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.inventory.Container;
 import net.minecraft.network.Packet;
 
 public class SharedVariables {
@@ -12,9 +13,13 @@ public class SharedVariables {
     private static final int MAX_CAPTURED_PACKETS = 256;
     private static final ArrayList<PacketCapture> capturedOutgoingPackets = new ArrayList<PacketCapture>();
     private static boolean suppressNextWindowClickPacket = false;
+    private static boolean suppressNextCloseWindowPacket = false;
     private static int bypassInterceptorPackets = 0;
 
     public static GuiScreen storedScreen = null;
+    public static Container storedContainer = null;
+    public static int storedSpecialGuiId = -1;
+    public static int storedSpecialGuiSlot = -1;
 
     public static class PacketCapture {
         public final long timestampMs;
@@ -69,6 +74,18 @@ public class SharedVariables {
             return false;
         }
         suppressNextWindowClickPacket = false;
+        return true;
+    }
+
+    public static synchronized void requestSuppressNextCloseWindowPacket() {
+        suppressNextCloseWindowPacket = true;
+    }
+
+    public static synchronized boolean consumeSuppressNextCloseWindowPacket() {
+        if (!suppressNextCloseWindowPacket) {
+            return false;
+        }
+        suppressNextCloseWindowPacket = false;
         return true;
     }
 
