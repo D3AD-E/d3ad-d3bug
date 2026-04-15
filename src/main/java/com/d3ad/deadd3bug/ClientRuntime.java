@@ -12,6 +12,7 @@ import org.lwjgl.input.Keyboard;
 
 import com.d3ad.deadd3bug.common.ClientPacketInterceptor;
 import com.d3ad.deadd3bug.common.PacketInspector;
+import com.d3ad.deadd3bug.common.PacketPayloadEditor;
 import com.d3ad.deadd3bug.common.SharedVariables;
 import com.d3ad.deadd3bug.gui.InjectedControlScreen;
 import com.d3ad.deadd3bug.gui.InlineControlsOverlay;
@@ -25,6 +26,7 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
+import net.minecraft.network.play.client.C07PacketPlayerDigging;
 import net.minecraft.network.play.client.C0DPacketCloseWindow;
 import net.minecraft.util.ChatComponentText;
 
@@ -42,6 +44,7 @@ public final class ClientRuntime implements Runnable {
     private volatile NetworkManager hookedConnection;
     private Thread runtimeThread;
     private int selectedPacketOffsetFromEnd;
+    private int selectedDelayedIndex;
     private volatile GuiScreen transientPreviousScreen;
     private volatile GuiScreen lastInlineOverlayScreen;
     private final InlineControlsOverlay inlineControls = new InlineControlsOverlay();
@@ -248,30 +251,72 @@ public final class ClientRuntime implements Runnable {
     }
 
     public void sendDelayedPackets() {
+        sendDelayedPacketsRepeated(1, true);
+    }
+
+    public void sendDelayedPacketsWithoutClearing() {
+        sendDelayedPacketsRepeated(1, false);
+    }
+
+    public void sendDelayedPacketsUsingMultiplier() {
+        sendDelayedPacketsRepeated(getRepeatMultiplier(), true);
+    }
+
+    public void sendDelayedPacketsUsingMultiplierWithoutClearing() {
+        sendDelayedPacketsRepeated(getRepeatMultiplier(), false);
+    }
+
+    public void sendDelayedPacketsUsingMultiplierAndDisconnect() {
+        sendDelayedPacketsRepeatedAndDisconnect(getRepeatMultiplier());
+    }
+
+    private void sendDelayedPacketsRepeated(int repeatCount, boolean clearQueueAfterSend) {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft != null && minecraft.getNetHandler() != null) {
             List<Packet> packets = SharedVariables.snapshotDelayedPackets();
             Config.setDelayUiPackets(false);
-            SharedVariables.requestBypassInterceptorPackets(packets.size());
-            for (Packet packet : packets) {
-                minecraft.getNetHandler().addToSendQueue(packet);
+            SharedVariables.requestBypassInterceptorPackets(packets.size() * repeatCount);
+            for (int repeat = 0; repeat < repeatCount; repeat++) {
+                for (Packet packet : packets) {
+                    minecraft.getNetHandler().addToSendQueue(packet);
+                }
             }
         } else {
             LOGGER.warn("Minecraft network handler was null.");
         }
 
-        SharedVariables.clearDelayedPackets();
+        if (clearQueueAfterSend) {
+            SharedVariables.clearDelayedPackets();
+        }
     }
 
     public void sendDelayedPacketsAndDisconnect() {
+        sendDelayedPacketsRepeatedAndDisconnect(1);
+    }
+
+    public void queueDropCurrentHeldItemPacket() {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft == null || minecraft.thePlayer == null || minecraft.getNetHandler() == null) {
+            LOGGER.warn("Cannot queue drop packet: client connection unavailable.");
+            return;
+        }
+
+        Packet dropPacket = new C07PacketPlayerDigging(4, 0, 0, 0, 0);
+        SharedVariables.delayedUIPackets.add(dropPacket);
+        addClientChat("[D3AD D3BUG] Queued drop-current-slot packet.");
+    }
+
+    private void sendDelayedPacketsRepeatedAndDisconnect(int repeatCount) {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft != null && minecraft.getNetHandler() != null) {
             NetworkManager connection = minecraft.getNetHandler().getNetworkManager();
             List<Packet> packets = SharedVariables.snapshotDelayedPackets();
             Config.setDelayUiPackets(false);
-            SharedVariables.requestBypassInterceptorPackets(packets.size());
-            for (Packet packet : packets) {
-                minecraft.getNetHandler().addToSendQueue(packet);
+            SharedVariables.requestBypassInterceptorPackets(packets.size() * repeatCount);
+            for (int repeat = 0; repeat < repeatCount; repeat++) {
+                for (Packet packet : packets) {
+                    minecraft.getNetHandler().addToSendQueue(packet);
+                }
             }
 
             connection.closeChannel(new ChatComponentText("Disconnecting"));
@@ -394,6 +439,10 @@ public final class ClientRuntime implements Runnable {
     }
 
     public String simplePacketName(String className) {
+        return simpleClassName(className);
+    }
+
+    private String simpleClassName(String className) {
         int dot = className.lastIndexOf('.');
         String shortName = (dot >= 0 && dot + 1 < className.length()) ? className.substring(dot + 1) : className;
         if (shortName.length() > 38) {
@@ -434,6 +483,14 @@ public final class ClientRuntime implements Runnable {
         return Config.isDelayUiPackets();
     }
 
+    public int getRepeatMultiplier() {
+        return Config.getRepeatMultiplier();
+    }
+
+    public void setRepeatMultiplier(int value) {
+        Config.setRepeatMultiplier(value);
+    }
+
     public int getDelayedPacketCount() {
         return SharedVariables.snapshotDelayedPackets().size();
     }
@@ -461,6 +518,84 @@ public final class ClientRuntime implements Runnable {
             return lines;
         }
         return PacketInspector.describePacket(capture.packet);
+    }
+
+    public int getSelectedDelayedIndex() {
+        int count = SharedVariables.getDelayedPacketCount();
+        if (count == 0) return -1;
+        if (selectedDelayedIndex >= count) selectedDelayedIndex = count - 1;
+        if (selectedDelayedIndex < 0) selectedDelayedIndex = 0;
+        return selectedDelayedIndex;
+    }
+
+    public void moveDelayedSelectionPrev() {
+        if (selectedDelayedIndex > 0) selectedDelayedIndex--;
+    }
+
+    public void moveDelayedSelectionNext() {
+        int count = SharedVariables.getDelayedPacketCount();
+        if (selectedDelayedIndex < count - 1) selectedDelayedIndex++;
+    }
+
+    public String getSelectedDelayedLabel() {
+        int idx = getSelectedDelayedIndex();
+        if (idx < 0) return "empty";
+        Packet p = SharedVariables.getDelayedPacketAt(idx);
+        if (p == null) return "null";
+        String channel = PacketPayloadEditor.getChannelName(p);
+        String name = simplePacketName(p.getClass().getName());
+        if (channel != null) {
+            return (idx + 1) + ". " + name + " [" + channel + "]";
+        }
+        return (idx + 1) + ". " + name;
+    }
+
+    public String getSelectedDelayedHex() {
+        int idx = getSelectedDelayedIndex();
+        if (idx < 0) return "";
+        Packet p = SharedVariables.getDelayedPacketAt(idx);
+        if (p == null) return "";
+        String hex = PacketPayloadEditor.extractPayloadHex(p);
+        return hex != null ? hex : "(no editable payload)";
+    }
+
+    public boolean applyDelayedHex(String hexInput) {
+        int idx = getSelectedDelayedIndex();
+        if (idx < 0) return false;
+        Packet p = SharedVariables.getDelayedPacketAt(idx);
+        if (p == null) return false;
+        boolean ok = PacketPayloadEditor.applyPayloadHex(p, hexInput);
+        if (ok) {
+            addClientChat("[D3AD D3BUG] Applied hex edit to queued packet #" + (idx + 1));
+        } else {
+            addClientChat("[D3AD D3BUG] Failed to apply hex (no editable payload in this packet type).");
+        }
+        return ok;
+    }
+
+    public void removeSelectedDelayedPacket() {
+        int idx = getSelectedDelayedIndex();
+        if (idx < 0) return;
+        SharedVariables.removeDelayedPacketAt(idx);
+        int count = SharedVariables.getDelayedPacketCount();
+        if (selectedDelayedIndex >= count && count > 0) {
+            selectedDelayedIndex = count - 1;
+        }
+        addClientChat("[D3AD D3BUG] Removed queued packet #" + (idx + 1));
+    }
+
+    public void duplicateSelectedDelayedPacket() {
+        int idx = getSelectedDelayedIndex();
+        if (idx < 0) return;
+        SharedVariables.duplicateDelayedPacketAt(idx);
+        addClientChat("[D3AD D3BUG] Duplicated queued packet #" + (idx + 1));
+    }
+
+    private void addClientChat(String message) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft != null && minecraft.thePlayer != null && message != null) {
+            minecraft.thePlayer.addChatMessage(new ChatComponentText(message));
+        }
     }
 
     private void updateMovementKeyState(Minecraft minecraft) {

@@ -65,6 +65,38 @@ public class SharedVariables {
         }
     }
 
+    public static Packet getDelayedPacketAt(int index) {
+        synchronized (delayedUIPackets) {
+            if (index < 0 || index >= delayedUIPackets.size()) {
+                return null;
+            }
+            return delayedUIPackets.get(index);
+        }
+    }
+
+    public static int getDelayedPacketCount() {
+        synchronized (delayedUIPackets) {
+            return delayedUIPackets.size();
+        }
+    }
+
+    public static void removeDelayedPacketAt(int index) {
+        synchronized (delayedUIPackets) {
+            if (index >= 0 && index < delayedUIPackets.size()) {
+                delayedUIPackets.remove(index);
+            }
+        }
+    }
+
+    public static void duplicateDelayedPacketAt(int index) {
+        synchronized (delayedUIPackets) {
+            if (index >= 0 && index < delayedUIPackets.size()) {
+                Packet original = delayedUIPackets.get(index);
+                delayedUIPackets.add(index + 1, original);
+            }
+        }
+    }
+
     public static synchronized void requestSuppressNextWindowClickPacket() {
         suppressNextWindowClickPacket = true;
     }

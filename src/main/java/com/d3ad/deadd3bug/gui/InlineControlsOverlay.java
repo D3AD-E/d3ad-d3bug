@@ -121,6 +121,58 @@ public final class InlineControlsOverlay {
         buttonList.add(new InlineActionButton(BASE_ID + 5, x, y, 160, height, new LabelProvider() {
             @Override
             public String getLabel() {
+                return "Send keep queue [" + runtime.getDelayedPacketCount() + "]";
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                runtime.sendDelayedPacketsWithoutClearing();
+            }
+        }, minecraft, runtime));
+        y += height + gap;
+
+        buttonList.add(new InlineActionButton(BASE_ID + 6, x, y, 160, height, new LabelProvider() {
+            @Override
+            public String getLabel() {
+                return "Send delayed x" + runtime.getRepeatMultiplier() + " [" + runtime.getDelayedPacketCount() + "]";
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                runtime.sendDelayedPacketsUsingMultiplier();
+            }
+        }, minecraft, runtime));
+        y += height + gap;
+
+        buttonList.add(new InlineActionButton(BASE_ID + 7, x, y, 160, height, new LabelProvider() {
+            @Override
+            public String getLabel() {
+                return "Send x" + runtime.getRepeatMultiplier() + " keep [" + runtime.getDelayedPacketCount() + "]";
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                runtime.sendDelayedPacketsUsingMultiplierWithoutClearing();
+            }
+        }, minecraft, runtime));
+        y += height + gap;
+
+        buttonList.add(new InlineActionButton(BASE_ID + 8, x, y, 160, height, new LabelProvider() {
+            @Override
+            public String getLabel() {
+                return "Send x" + runtime.getRepeatMultiplier() + " + disconnect [" + runtime.getDelayedPacketCount() + "]";
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                runtime.sendDelayedPacketsUsingMultiplierAndDisconnect();
+            }
+        }, minecraft, runtime));
+        y += height + gap;
+
+        buttonList.add(new InlineActionButton(BASE_ID + 9, x, y, 160, height, new LabelProvider() {
+            @Override
+            public String getLabel() {
                 return "Send queue + disconnect [" + runtime.getDelayedPacketCount() + "]";
             }
         }, new Runnable() {
@@ -131,7 +183,7 @@ public final class InlineControlsOverlay {
         }, minecraft, runtime));
         y += height + gap;
 
-        buttonList.add(new InlineActionButton(BASE_ID + 6, x, y, width, height, new LabelProvider() {
+        buttonList.add(new InlineActionButton(BASE_ID + 10, x, y, width, height, new LabelProvider() {
             @Override
             public String getLabel() {
                 return "Save GUI";
@@ -144,7 +196,7 @@ public final class InlineControlsOverlay {
         }, minecraft, runtime));
         y += height + gap;
 
-        buttonList.add(new InlineActionButton(BASE_ID + 7, x, y, width, height, new LabelProvider() {
+        buttonList.add(new InlineActionButton(BASE_ID + 11, x, y, width, height, new LabelProvider() {
             @Override
             public String getLabel() {
                 return "Full controls/chat";
@@ -157,7 +209,7 @@ public final class InlineControlsOverlay {
         }, minecraft, runtime));
         y += height + gap;
 
-        buttonList.add(new InlineActionButton(BASE_ID + 8, x, y, width, height, new LabelProvider() {
+        buttonList.add(new InlineActionButton(BASE_ID + 12, x, y, width, height, new LabelProvider() {
             @Override
             public String getLabel() {
                 return "Log recent packets";
@@ -170,7 +222,20 @@ public final class InlineControlsOverlay {
         }, minecraft, runtime));
         y += height + gap;
 
-        buttonList.add(new InlineActionButton(BASE_ID + 9, x, y, 145, height, new LabelProvider() {
+        buttonList.add(new InlineActionButton(BASE_ID + 13, x, y, 145, height, new LabelProvider() {
+            @Override
+            public String getLabel() {
+                return "Queue drop current slot";
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                runtime.queueDropCurrentHeldItemPacket();
+            }
+        }, minecraft, runtime));
+        y += height + gap;
+
+        buttonList.add(new InlineActionButton(BASE_ID + 14, x, y, 145, height, new LabelProvider() {
             @Override
             public String getLabel() {
                 return "Resend selected [" + runtime.getSelectedPacketLabel() + "]";
@@ -183,7 +248,7 @@ public final class InlineControlsOverlay {
         }, minecraft, runtime));
         y += height + gap;
 
-        buttonList.add(new InlineActionButton(BASE_ID + 10, x, y, 145, height, new LabelProvider() {
+        buttonList.add(new InlineActionButton(BASE_ID + 15, x, y, 145, height, new LabelProvider() {
             @Override
             public String getLabel() {
                 return "Stored GUI: " + describeStoredScreen();
