@@ -36,11 +36,14 @@ public class InjectedControlScreen extends EmptyScreen {
     private static final int ID_DELAYED_REMOVE = 7021;
     private static final int ID_DELAYED_DUPLICATE = 7022;
     private static final int ID_DELAYED_LOAD_HEX = 7023;
+    private static final int ID_AUTO_REPEAT = 7024;
+    private static final int ID_APPLY_INTERVAL = 7025;
 
     private final ClientRuntime runtime;
     private final GuiScreen previousScreen;
     private GuiTextField chatField;
     private GuiTextField multiplierField;
+    private GuiTextField intervalField;
     private GuiTextField hexField;
 
     public InjectedControlScreen(ClientRuntime runtime, GuiScreen previousScreen) {
@@ -91,6 +94,9 @@ public class InjectedControlScreen extends EmptyScreen {
         y += buttonHeight + gap;
         buttonList.add(new GuiButton(ID_QUEUE_DROP_CURRENT_SLOT, x, y, buttonWidth, buttonHeight, "Queue drop current slot"));
         y += buttonHeight + gap;
+        String autoLabel = runtime.isAutoRepeatActive() ? "Auto-repeat: ON" : "Auto-repeat: OFF";
+        buttonList.add(new GuiButton(ID_AUTO_REPEAT, x, y, buttonWidth, buttonHeight, autoLabel + " (x" + runtime.getRepeatMultiplier() + "/" + runtime.getAutoRepeatIntervalMs() + "ms)"));
+        y += buttonHeight + gap;
 
         multiplierField = new GuiTextField(fontRendererObj, x, y, 70, 16);
         multiplierField.setMaxStringLength(3);
@@ -98,6 +104,14 @@ public class InjectedControlScreen extends EmptyScreen {
         multiplierField.setCanLoseFocus(true);
         multiplierField.setText(Integer.toString(runtime.getRepeatMultiplier()));
         buttonList.add(new GuiButton(ID_APPLY_MULTIPLIER, x + 76, y - 2, 104, buttonHeight, "Set repeat xN"));
+        y += buttonHeight + gap;
+
+        intervalField = new GuiTextField(fontRendererObj, x, y, 70, 16);
+        intervalField.setMaxStringLength(6);
+        intervalField.setFocused(false);
+        intervalField.setCanLoseFocus(true);
+        intervalField.setText(Integer.toString(runtime.getAutoRepeatIntervalMs()));
+        buttonList.add(new GuiButton(ID_APPLY_INTERVAL, x + 76, y - 2, 104, buttonHeight, "Set interval (ms)"));
 
         int editorX = 200;
         int editorY = height - 120;
@@ -182,8 +196,14 @@ public class InjectedControlScreen extends EmptyScreen {
         case ID_QUEUE_DROP_CURRENT_SLOT:
             runtime.queueDropCurrentHeldItemPacket();
             break;
+        case ID_AUTO_REPEAT:
+            runtime.toggleAutoRepeat();
+            break;
         case ID_APPLY_MULTIPLIER:
             applyMultiplierField();
+            break;
+        case ID_APPLY_INTERVAL:
+            applyIntervalField();
             break;
         case ID_DELAYED_PREV:
             runtime.moveDelayedSelectionPrev();
@@ -235,6 +255,19 @@ public class InjectedControlScreen extends EmptyScreen {
                 return;
             }
             multiplierField.textboxKeyTyped(typedChar, keyCode);
+            return;
+        }
+
+        if (intervalField != null && intervalField.isFocused()) {
+            if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+                applyIntervalField();
+                return;
+            }
+            if (keyCode == Keyboard.KEY_ESCAPE) {
+                intervalField.setFocused(false);
+                return;
+            }
+            intervalField.textboxKeyTyped(typedChar, keyCode);
             return;
         }
 
@@ -337,6 +370,9 @@ public class InjectedControlScreen extends EmptyScreen {
         if (multiplierField != null) {
             multiplierField.drawTextBox();
         }
+        if (intervalField != null) {
+            intervalField.drawTextBox();
+        }
 
         int editorX = 200;
         int editorLabelY = height - 138;
@@ -361,6 +397,9 @@ public class InjectedControlScreen extends EmptyScreen {
         if (multiplierField != null) {
             multiplierField.mouseClicked(mouseX, mouseY, mouseButton);
         }
+        if (intervalField != null) {
+            intervalField.mouseClicked(mouseX, mouseY, mouseButton);
+        }
         if (hexField != null) {
             hexField.mouseClicked(mouseX, mouseY, mouseButton);
         }
@@ -374,6 +413,9 @@ public class InjectedControlScreen extends EmptyScreen {
         super.updateScreen();
         if (multiplierField != null) {
             multiplierField.updateCursorCounter();
+        }
+        if (intervalField != null) {
+            intervalField.updateCursorCounter();
         }
         if (hexField != null) {
             hexField.updateCursorCounter();
@@ -391,7 +433,8 @@ public class InjectedControlScreen extends EmptyScreen {
     public boolean isChatInputFocused() {
         return (chatField != null && chatField.isFocused())
             || (hexField != null && hexField.isFocused())
-            || (multiplierField != null && multiplierField.isFocused());
+            || (multiplierField != null && multiplierField.isFocused())
+            || (intervalField != null && intervalField.isFocused());
     }
 
     private void sendChatFieldContents() {
@@ -440,6 +483,20 @@ public class InjectedControlScreen extends EmptyScreen {
         } catch (NumberFormatException ignored) {
         }
         runtime.setRepeatMultiplier(parsedValue);
+        initGui();
+    }
+
+    private void applyIntervalField() {
+        if (intervalField == null) {
+            return;
+        }
+        String value = intervalField.getText();
+        int parsedValue = runtime.getAutoRepeatIntervalMs();
+        try {
+            parsedValue = Integer.parseInt(value == null ? "" : value.trim());
+        } catch (NumberFormatException ignored) {
+        }
+        runtime.setAutoRepeatIntervalMs(parsedValue);
         initGui();
     }
 }

@@ -41,6 +41,8 @@ public final class ClientRuntime implements Runnable {
     private volatile boolean togglePressedLastTick;
     private volatile boolean restorePressedLastTick;
     private volatile boolean movementPassthroughActive;
+    private volatile boolean autoRepeatActive;
+    private volatile long lastAutoRepeatSendMs;
     private volatile NetworkManager hookedConnection;
     private Thread runtimeThread;
     private int selectedPacketOffsetFromEnd;
@@ -72,6 +74,7 @@ public final class ClientRuntime implements Runnable {
                     handleHotkeys(minecraft);
                     syncInlineOverlayIfNeeded(minecraft);
                     updateMovementPassthrough(minecraft);
+                    tickAutoRepeat(minecraft);
                 }
             } catch (Throwable throwable) {
                 LOGGER.error("Runtime loop failure", throwable);
@@ -268,6 +271,52 @@ public final class ClientRuntime implements Runnable {
 
     public void sendDelayedPacketsUsingMultiplierAndDisconnect() {
         sendDelayedPacketsRepeatedAndDisconnect(getRepeatMultiplier());
+    }
+
+    public void toggleAutoRepeat() {
+        autoRepeatActive = !autoRepeatActive;
+        if (autoRepeatActive) {
+            lastAutoRepeatSendMs = System.currentTimeMillis();
+            addClientChat("[D3AD D3BUG] Auto-repeat ON (x" + getRepeatMultiplier() + " every " + getAutoRepeatIntervalMs() + "ms, keep queue)");
+        } else {
+            addClientChat("[D3AD D3BUG] Auto-repeat OFF");
+        }
+    }
+
+    public boolean isAutoRepeatActive() {
+        return autoRepeatActive;
+    }
+
+    public int getAutoRepeatIntervalMs() {
+        return Config.getAutoRepeatIntervalMs();
+    }
+
+    public void setAutoRepeatIntervalMs(int value) {
+        Config.setAutoRepeatIntervalMs(value);
+    }
+
+    private void tickAutoRepeat(Minecraft minecraft) {
+        if (!autoRepeatActive) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastAutoRepeatSendMs < getAutoRepeatIntervalMs()) {
+            return;
+        }
+        lastAutoRepeatSendMs = now;
+        if (minecraft != null && minecraft.getNetHandler() != null) {
+            List<Packet> packets = SharedVariables.snapshotDelayedPackets();
+            if (packets.isEmpty()) {
+                return;
+            }
+            int repeatCount = getRepeatMultiplier();
+            SharedVariables.requestBypassInterceptorPackets(packets.size() * repeatCount);
+            for (int repeat = 0; repeat < repeatCount; repeat++) {
+                for (Packet packet : packets) {
+                    minecraft.getNetHandler().addToSendQueue(packet);
+                }
+            }
+        }
     }
 
     private void sendDelayedPacketsRepeated(int repeatCount, boolean clearQueueAfterSend) {

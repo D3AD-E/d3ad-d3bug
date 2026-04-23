@@ -254,6 +254,20 @@ public final class InlineControlsOverlay {
                 return "Stored GUI: " + describeStoredScreen();
             }
         }, null, minecraft, runtime));
+        y += height + gap;
+
+        buttonList.add(new InlineActionButton(BASE_ID + 16, x, y, 180, height, new LabelProvider() {
+            @Override
+            public String getLabel() {
+                String state = runtime.isAutoRepeatActive() ? "ON" : "OFF";
+                return "Auto-repeat: " + state + " (x" + runtime.getRepeatMultiplier() + "/" + runtime.getAutoRepeatIntervalMs() + "ms)";
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                runtime.toggleAutoRepeat();
+            }
+        }, minecraft, runtime));
     }
 
     public boolean isVisible() {

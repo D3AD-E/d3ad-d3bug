@@ -8,7 +8,7 @@ clicking := false
     clicking := !clicking
     if clicking {
         ToolTip("Auto-clicker ON")
-        SetTimer(DoClick, 10000)
+        SetTimer(DoClick, 1000)
     } else {
         SetTimer(DoClick, 0)
         ToolTip("Auto-clicker OFF")
